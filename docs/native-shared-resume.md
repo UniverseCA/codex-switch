@@ -2,7 +2,25 @@
 
 Enable `shared_local_resume = true` under `[launch]` in the codex-switch configuration for accounts that are allowed to share the entire local history directory. Each new interactive ChatGPT launch uses the selected account to continue the original thread. Use `codex-switch doctor` to check the effective CLI and feature status.
 
+## Linux adapter for Codex 0.177.3
+
+With the official CLI on PATH, Python 3.11+ and pip, run the following from the repository root. Use the same CODEX_SWITCH_HOME as the launcher (default `~/.codex-switch`).
+
+```sh
+bash scripts/shared-resume/install.sh
+# Enable launch.shared_local_resume in codex-switch Settings.
+codex-switch doctor
+```
+
+The optional installer downloads websockets 15.0.1 into the versioned engine directory. It refuses to replace an existing engine. The adapter reports its own feature to the launcher, so doctor shows shared resume as enabled. The official binary is unchanged.
+
+Each interactive launch connects the TUI over a private Unix socket to its own local Codex app-server. The adapter forwards the app-server protocol and clears the current-account filter for the interactive picker and the startup resume list. The TUI runs in remote-client mode against this local server, which can affect terminal features. Explicit remote targets, profiles and enabled CLI resume account checks fall back to the official CLI. Use only with accounts trusted to read the entire local history.
+
+Verify with two accounts by opening an existing thread with `/resume` and checking `/model`. Disable the setting and relaunch to roll back. After upgrading Codex, verify the version with doctor and use `codex-switch resume <alias> --all` until a matching engine is available. Picker request IDs and pagination can change across releases.
+
 ## Build a candidate
+
+The bundled patch targets the official [rust-v0.177.3](https://github.com/openai/codex/tree/rust-v0.177.3) source. This is an alternative to the Linux adapter.
 
 1. Check out the target official release tag in a separate Codex worktree. Record the tag and commit.
 2. From that worktree, run `git apply --check /path/to/patches/codex-shared-local-resume.patch`, then apply the patch. Review the change against the tag if the patch needs to be refreshed.
