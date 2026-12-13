@@ -18,6 +18,46 @@ Each interactive launch connects the TUI over a private Unix socket to its own l
 
 Verify with two accounts by opening an existing thread with `/resume` and checking `/model`. Disable the setting and relaunch to roll back. After upgrading Codex, verify the version with doctor and use `codex-switch resume <alias> --all` until a matching engine is available. Picker request IDs and pagination can change across releases.
 
+## Reattach a running thread on Linux
+
+The optional [tmux launcher](../scripts/shared-resume/tmux/launcher.sh) works with the
+standalone `codex-switch resume` picker. It is independent of the shared-history
+adapter above. It requires Linux with readable `/proc`, Python 3, util-linux
+`lslocks`, tmux and the Codex 0.177.3 writer lock layout under
+`~/.codex/thread-writer-locks`. Keep the original codex-switch executable
+and Codex CLI on PATH. From this checkout in Bash, enable it for this shell:
+
+```bash
+alias codex-switch="$PWD/scripts/shared-resume/tmux/launcher.sh"
+codex-switch resume
+```
+
+Use the regular picker from a fresh terminal outside tmux. The launcher checks
+the selected thread ID and profile. For a live writer in a reachable tmux pane,
+it joins that terminal without detaching existing clients. Both clients share
+input and output. Detach using the tmux prefix followed by `d`. If no writer
+is found, Codex resumes normally. A profile mismatch or an unreachable live
+terminal produces a message without killing the writer or removing a lock.
+A process started outside tmux cannot be converted into a tmux session this way.
+
+Start sessions that need to survive disconnects inside tmux, for example
+`tmux new-session -s work codex-switch launch`. To inspect live writers, run
+`codex-switch reconnect --list`. The optional `reconnect` command also accepts
+a thread ID prefix. The in-app `/resume` command is unchanged. Remove the alias
+with `unalias codex-switch` to roll back. Do not add the private `resume-bin`
+directory to PATH or stack this alias on another resume wrapper.
+
+### Optional VS Code clipboard bridge
+
+For deployments using the existing private X11 clipboard launcher, defer creation
+of the clipboard tmux until the picker selects an inactive thread. The site
+wrapper can export its validated clipboard session directory as
+`CS_RESUME_CLIPBOARD` for the interactive resume invocation only. This requires
+`~/.local/share/codex-windows-clipboard/session.py` with the
+[resume entry point](../scripts/shared-resume/tmux/clipboard-resume.patch).
+The bridge accepts the original CLI path and arguments after `--vscode-resume`.
+Leave this variable unset on installations without that bridge.
+
 ## Build a candidate
 
 The bundled patch targets the official [rust-v0.177.3](https://github.com/openai/codex/tree/rust-v0.177.3) source. This is an alternative to the Linux adapter.

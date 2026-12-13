@@ -1,0 +1,7 @@
+--- a/session.py
++++ b/session.py
+@@ -172,2 +172,2 @@
+-        if sys.argv[1:2] in (["--vscode"], ["--vscode-switch"]):
+-            command = None
++        if sys.argv[1:2] in (["--vscode"], ["--vscode-switch"], ["--vscode-resume"]):
++            command = sys.argv[2:] if sys.argv[1] == "--vscode-resume" else None
