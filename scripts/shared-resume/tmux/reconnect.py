@@ -1,11 +1,17 @@
 #!/usr/bin/python3 -I
 """Attach to the original Codex terminal without spawning a second writer."""
 import argparse
+import base64
+import fcntl
+import hashlib
+import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
+import time
 
 TMUX = "/usr/bin/tmux"
 
@@ -89,12 +95,58 @@ def attach(writer):
     os.execv(TMUX, cmd + ["attach-session", "-E", "-t", pane])
 
 
+def sync_live_accounts():
+    """Mirror Selection::remember before the picker falls back to creator_account."""
+    root = Path(os.environ.get("CODEX_SWITCH_HOME") or Path.home() / ".codex-switch")
+    records = root / "session-accounts"
+    for writer in live_writers():
+        thread, alias, pid, *_ = writer
+        try:
+            # Only trust this switcher's managed account homes.
+            home = root / "homes" / alias
+            env = Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
+            if not re.fullmatch(r"[A-Za-z0-9_.-]+", alias) or alias in (".", ".."):
+                continue
+            if os.fsencode(f"CODEX_HOME={home.absolute()}") not in env:
+                continue
+            auth = root / "profiles" / alias / "auth.json"
+            if not (home / "auth.json").samefile(auth):
+                continue
+            tokens = json.loads(auth.read_bytes())["tokens"]
+            payload = tokens["id_token"].split(".")[1]
+            claims = json.loads(base64.urlsafe_b64decode(payload + "==="))["https://api.openai.com/auth"]
+            account = {
+                "user_id": claims.get("chatgpt_user_id") or claims.get("user_id"),
+                "account_id": claims.get("chatgpt_account_id") or tokens.get("account_id"),
+            }
+            if not all(isinstance(v, str) and v.strip() for v in account.values()):
+                continue
+            records.mkdir(mode=0o700, exist_ok=True)
+            path = records / (hashlib.sha256(thread.encode()).hexdigest() + ".json")
+            observed = time.time_ns() // 1000
+            with path.with_suffix(".lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                old = json.loads(path.read_bytes()) if path.exists() else {}
+                if old.get("account") == account or old.get("opened_at", 0) >= observed:
+                    continue
+                if writer not in live_writers():
+                    continue
+                with tempfile.NamedTemporaryFile(dir=records, mode="w", delete=False) as out:
+                    json.dump({"account": account, "opened_at": observed}, out)
+                os.replace(out.name, path)
+        except (OSError, KeyError, ValueError, TypeError, IndexError, AttributeError):
+            # A writer can exit or change profiles during discovery.
+            continue
+
+
 def resume_selected():
     # Only codex-switch resume gets the private PATH entry. Never pass it to Codex.
     os.environ["PATH"] = os.environ.pop("CS_RESUME_SAVED_PATH")
     cli = os.environ.pop("CS_RESUME_CLI")
     clipboard = os.environ.pop("CS_RESUME_CLIPBOARD", "")
     args = sys.argv[1:]
+    if args == ["app-server", "--listen", "stdio://"]:
+        sync_live_accounts()
     command = args[1:] if args[:1] == ["--no-daemon"] else args
     if len(command) >= 2 and command[0] == "resume" and sys.stdin.isatty() and sys.stdout.isatty():
         selected = command[1]

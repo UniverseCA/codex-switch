@@ -32,7 +32,13 @@ alias codex-switch="$PWD/scripts/shared-resume/tmux/launcher.sh"
 codex-switch resume
 ```
 
-Use the regular picker from a fresh terminal outside tmux. The launcher checks
+Use the regular picker from a fresh terminal outside tmux. Before listing threads,
+the launcher updates the local session-account records from active writers in
+managed profile homes. This lets the picker follow an account change while the
+conversation is still open. Only the user ID, workspace ID and timestamp are
+stored in each record. Explicit profile overrides still require a matching writer.
+
+The launcher checks
 the selected thread ID and profile. For a live writer in a reachable tmux pane,
 it joins that terminal without detaching existing clients. Both clients share
 input and output. Detach using the tmux prefix followed by `d`. If no writer
